@@ -21,24 +21,24 @@ interface Args {
 const dirname = path.dirname(fileURLToPath(import.meta.url));
 const isInReactEmailMonorepo = !dirname.includes('node_modules');
 
-const setNextEnvironmentVariablesForBuild = async (
-  emailsDirRelativePath: string,
-  builtPreviewAppPath: string,
-  usersProjectLocation: string,
-  esbuildPluginsPath?: string,
-) => {
-  const rootDir = await getTracingRootDir(usersProjectLocation);
-  const esbuildPluginsAbsolutePath = esbuildPluginsPath
-    ? path
-        .resolve(usersProjectLocation, esbuildPluginsPath)
-        .replaceAll('\\', '/')
-    : undefined;
-  const nextConfigContents = `
+export const getNextConfigContents = ({
+  emailsDirRelativePath,
+  userProjectLocation,
+  previewServerLocation,
+  rootDir,
+  esbuildPluginsAbsolutePath,
+}: {
+  emailsDirRelativePath: string;
+  userProjectLocation: string;
+  previewServerLocation: string;
+  rootDir: string;
+  esbuildPluginsAbsolutePath?: string;
+}) => `
 import path from 'path';
-const emailsDirRelativePath = path.normalize('${emailsDirRelativePath}');
-const userProjectLocation = '${process.cwd().replaceAll('\\', '/')}';
-const previewServerLocation = '${builtPreviewAppPath.replaceAll('\\', '/')}';
-const rootDir = '${rootDir}';
+const emailsDirRelativePath = path.normalize(${JSON.stringify(emailsDirRelativePath)});
+const userProjectLocation = ${JSON.stringify(userProjectLocation.replaceAll('\\', '/'))};
+const previewServerLocation = ${JSON.stringify(previewServerLocation.replaceAll('\\', '/'))};
+const rootDir = ${JSON.stringify(rootDir)};
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   env: {
@@ -49,7 +49,7 @@ const nextConfig = {
     REACT_EMAIL_INTERNAL_USER_PROJECT_LOCATION: userProjectLocation,
     ${
       esbuildPluginsAbsolutePath
-        ? `REACT_EMAIL_INTERNAL_ESBUILD_PLUGINS_PATH: '${esbuildPluginsAbsolutePath}',`
+        ? `REACT_EMAIL_INTERNAL_ESBUILD_PLUGINS_PATH: ${JSON.stringify(esbuildPluginsAbsolutePath)},`
         : ''
     }
   },
@@ -65,6 +65,26 @@ const nextConfig = {
 }
 
 export default nextConfig`;
+
+const setNextEnvironmentVariablesForBuild = async (
+  emailsDirRelativePath: string,
+  builtPreviewAppPath: string,
+  usersProjectLocation: string,
+  esbuildPluginsPath?: string,
+) => {
+  const rootDir = await getTracingRootDir(usersProjectLocation);
+  const esbuildPluginsAbsolutePath = esbuildPluginsPath
+    ? path
+        .resolve(usersProjectLocation, esbuildPluginsPath)
+        .replaceAll('\\', '/')
+    : undefined;
+  const nextConfigContents = getNextConfigContents({
+    emailsDirRelativePath,
+    userProjectLocation: process.cwd(),
+    previewServerLocation: builtPreviewAppPath,
+    rootDir,
+    esbuildPluginsAbsolutePath,
+  });
 
   await fs.promises.writeFile(
     path.resolve(builtPreviewAppPath, './next.config.mjs'),
@@ -206,7 +226,7 @@ export const build = async ({
       process.exit(1);
     }
 
-    const emailsDirPath = path.join(
+    const emailsDirPath = path.resolve(
       usersProjectLocation,
       emailsDirRelativePath,
     );
